@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SpinCast - منصة المقاطع القصيرة التفاعلية</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- خط تجوال العربي العصري -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      font-family: 'Tajawal', sans-serif;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #ffffff;
+      overflow: hidden;
+    }
+
+    /* إخفاء شريط التمرير مع الحفاظ على السلاسة */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* حاوية التطبيق المتجاوبة (تأخذ شكل الهاتف على الحاسوب وملء الشاشة على الجوال) */
+    #app-frame {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      max-width: 480px;
+      margin: 0 auto;
+      background-color: #000;
+      overflow: hidden;
+      box-shadow: 0 0 60px rgba(254, 44, 85, 0.15);
+    }
+
+    @media (min-width: 640px) {
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at top right, #1f1024 0%, #09090b 50%, #04131c 100%);
+      }
+      #app-frame {
+        height: 94dvh;
+        border-radius: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+    }
+
+    /* التغذية العمودية Scroll Snap */
+    #video-feed {
+      width: 100%;
+      height: 100%;
+      overflow-y: scroll;
+      scroll-snap-type: y mandatory;
+      scroll-behavior: smooth;
+    }
+
+    .video-slide {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      overflow: hidden;
+      background-color: #0b0b0f;
+    }
+
+    /* أنيميشن الخلفيات للمقاطع التجريبية */
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .animated-bg {
+      background-size: 250% 250%;
+      animation: gradientShift 10s ease infinite;
+    }
+
+    .paused .animated-bg,
+    .paused .floating-orb,
+    .paused .music-disc,
+    .paused .marquee-text {
+      animation-play-state: paused !important;
+    }
+
+    @keyframes floatOrb {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-28px) scale(1.12); }
+    }
+
+    .floating-orb {
+      animation: floatOrb 6s ease-in-out infinite;
+    }
+
+    /* دوران قرص الموسيقى */
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .music-disc {
+      animation: spinSlow 4.5s linear infinite;
+    }
+
+    /* حركة النص الموسيقي */
+    @keyframes marqueeRTL {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .marquee-wrap {
+      overflow: hidden;
+      white-space: nowrap;
+      width: 190px;
+    }
+
+    .marquee-text {
+      display: inline-block;
+      animation: marqueeRTL 9s linear infinite;
+    }
+
+    /* تأثير النبض لزر الإعجاب */
+    @keyframes heartPulse {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.38); }
+      70% { transform: scale(0.92); }
+      100% { transform: scale(1); }
+    }
+
+    .heart-pop {
+      animation: heartPulse 0.42s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    /* تأثير انفجار القلب عند النقر المزدوج */
+    @keyframes burstUp {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.4) rotate(var(--rot));
+      }
+      25% {
+        opacity: 1;
+        transform: translate(-50%, -55%) scale(1.3) rotate(var(--rot));
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -140%) scale(1.7) rotate(var(--rot));
+      }
+    }
+
+    .double-tap-heart {
+      position: absolute;
+      pointer-events: none;
+      z-index: 40;
+      animation: burstUp 0.85s ease-out forwards;
+      filter: drop-shadow(0 6px 18px rgba(254, 44, 85, 0.65));
+    }
+
+    /* نافذة التعليقات السفلية (Bottom Sheet) */
+    .bottom-sheet {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateY(100%);
+    }
+    .bottom-sheet.open {
+      transform: translateY(0%);
+    }
+
+    /* إشعار Toast */
+    @keyframes toastFade {
+      0% { opacity: 0; transform: translate(-50%, 16px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -10px); }
+    }
+    .toast-anim {
+      animation: toastFade 2.4s ease forwards;
+    }
+
+    /* زر + تيك توك المميز */
+    .tiktok-plus-btn {
+      position: relative;
+      width: 46px;
+      height: 30px;
+      border-radius: 9px;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: -4px 0 0 #25f4ee, 4px 0 0 #fe2c55;
+      transition: transform 0.15s ease;
+    }
+    .tiktok-plus-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* تدرج سفلي لوضوح النصوص */
+    .video-gradient-overlay {
+      background: linear-gradient(
+        to top,
+        rgba(0, 0, 0, 0.88) 0%,
+        rgba(0, 0, 0, 0.38) 32%,
+        rgba(0, 0, 0, 0) 60%,
+        rgba(0, 0, 0, 0.45) 100%
+      );
+    <div id="app-frame">
+
+    <!-- شريط حالة الاتصال السحابي وزر الإعدادات السريعة -->
+    <div id="cloud-status-banner" class="hidden absolute top-14 left-4 right-4 z-40 flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-zinc-900/95 border border-amber-400/30 text-[11px] text-amber-200 backdrop-blur-xl shadow-xl">
+      <span id="cloud-status-text">وضع تجريبي محلي: أضف مفاتيح Firebase لمشاركة الفيديوهات للجميع.</span>
+      <button onclick="openConfigModal()" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-300 font-bold hover:bg-amber-400/30 transition">إعداد الربط</button>
+    </div>
+
+    <!-- ================= الشريط العلوي الشفاف ================= -->
+    <header id="top-bar" class="absolute top-0 left-0 right-0 z-30 pt-3 pb-2 px-4 flex items-center justify-between transition-opacity duration-200">
+      <!-- زر الصوت العام -->
+      <button id="mute-toggle-btn" title="تفعيل/كتم الصوت" class="p-2 rounded-full bg-black/25 backdrop-blur-md text-white hover:bg-black/45 transition">
+        <svg id="sound-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+        </svg>
+      </button>
+
+      <!-- تبويبات أتابعه / لك -->
+      <div class="flex items-center gap-4 text-[16px] font-bold drop-shadow-md">
+        <span class="text-white font-extrabold tracking-tight text-sm bg-white/10 px-2.5 py-0.5 rounded-full border border-white/15">SpinCast</span>
+        <button id="tab-following" class="relative pb-1 text-white/65 hover:text-white transition" onclick="switchFeedTab('following')">
+          أتابعه
+          <span id="indicator-following" class="hidden absolute bottom-0 left-1/2 -translate-x-1/2 w-7 h-[3px] bg-white rounded-full"></span>
+        </button>
+        <span class="text-white/25 text-xs">|</span>
+        <button id="tab-foryou" class="relative pb-1 text-white transition" onclick="switchFeedTab('foryou')">
+          لك
+          <span id="indicator-foryou" class="absolute bottom-0 left-1/2 -translate-x-1/2 w-7 h-[3px] bg-white rounded-full"></span>
+        </button>
+      </div>
+
+      <!-- زر البحث وإعداد الربط -->
+      <div class="flex items-center gap-1.5">
+        <button id="cloud-btn" title="حالة الربط السحابي" class="p-2 rounded-full bg-black/25 backdrop-blur-md text-emerald-400 hover:bg-black/45 transition" onclick="openConfigModal()">
+          <span id="cloud-dot" class="block w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+        </button>
+        <button id="search-open-btn" title="بحث" class="p-2 rounded-full bg-black/25 backdrop-blur-md text-white hover:bg-black/45 transition" onclick="toggleSearchBar()">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8" />
+            <path stroke-linecap="round" d="M21 21l-4.35-4.35" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- شريط البحث المنسدل -->
+    <div id="search-bar" class="hidden absolute top-16 left-4 right-4 z-40">
+      <div class="flex items-center gap-2 bg-zinc-900/95 backdrop-blur-xl border border-white/15 rounded-2xl px-3.5 py-2.5 shadow-2xl">
+        <svg class="w-5 h-5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8" />
+          <path stroke-linecap="round" d="M21 21l-4.35-4.35" />
+        </svg>
+        <input id="search-input" type="text" placeholder="ابحث عن مستخدم، وصف، أو #وسم..." class="w-full bg-transparent text-white text-sm placeholder-zinc-400 focus:outline-none" oninput="renderFeed()" />
+        <button onclick="clearSearch()" class="text-xs text-zinc-400 hover:text-white px-2 py-1 rounded-lg bg-zinc-800">مسح</button>
+      </div>
+    </div>
+
+    <!-- ================= الصفحة الرئيسية: التغذية العمودية ================= -->
+    <main id="view-home" class="w-full h-full">
+      <div id="video-feed" class="no-scrollbar"></div>
+      <!-- حالة عدم وجود نتائج بحث -->
+      <div id="empty-feed-state" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-black/95 text-center px-6 z-20">
+        <div class="w-16 h-16 rounded-full bg-zinc-900 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8 text-zinc-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8" />
+            <path stroke-linecap="round" d="M21 21l-4.35-4.35" />
+          </svg>
+        </div>
+        <h3 class="text-lg font-bold mb-1">لا توجد مقاطع مطابقة</h3>
+        <p class="text-sm text-zinc-400 mb-5">جرّب البحث بكلمة أخرى أو العودة إلى تبويب «لك»</p>
+        <button onclick="resetFilters()" class="px-5 py-2.5 rounded-full bg-[#fe2c55] text-white text-sm font-bold hover:bg-[#e0244a] transition">عرض جميع المقاطع</button>
+      </div>
+    </main>
+
+    <!-- ================= صفحة استكشف ================= -->
+    <section id="view-discover" class="hidden w-full h-full bg-zinc-950 overflow-y-auto no-scrollbar pt-5 pb-24 px-4">
+      <h2 class="text-xl font-extrabold mb-4">استكشف الرائج 🔥</h2>
+      <div class="flex gap-2 overflow-x-auto no-scrollbar mb-5 pb-1">
+        <span class="shrink-0 px-4 py-1.5 rounded-full bg-[#fe2c55] text-xs font-bold">الكل</span>
+        <span class="shrink-0 px-4 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-xs font-bold text-zinc-300 cursor-pointer" onclick="quickSearch('#برمجة')">#برمجة</span>
+        <span class="shrink-0 px-4 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-xs font-bold text-zinc-300 cursor-pointer" onclick="quickSearch('#سفر')">#سفر</span>
+        <span class="shrink-0 px-4 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-xs font-bold text-zinc-300 cursor-pointer" onclick="quickSearch('#تصوير')">#تصوير</span>
+        <span class="shrink-0 px-4 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-xs font-bold text-zinc-300 cursor-pointer" onclick="quickSearch('#قهوة')">#قهوة</span>
+      </div>
+
+      <div id="discover-grid" class="grid grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- ================= صفحة البريد والإشعارات ================= -->
+    <section id="view-inbox" class="hidden w-full h-full bg-zinc-950 overflow-y-auto no-scrollbar pt-5 pb-24 px-4">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="text-xl font-extrabold">الإشعارات</h2>
+        <span class="text-xs text-[#25f4ee] font-bold">كلها مقروءة</span>
+      </div>
+      <div class="space-y-3" id="inbox-list">
+        <div class="flex items-center gap-3 p-3 rounded-2xl bg-zinc-900/80 border border-white/5">
+          <div class="w-11 h-11 rounded-full bg-gradient-to-tr from-[#fe2c55] to-orange-400 flex items-center justify-center font-bold text-sm shrink-0">س</div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm"><span class="font-bold">سارة التقنية</span> أعجبت بمقطعك <span class="text-zinc-400 text-xs">• منذ 5 د</span></p>
+            <p class="text-xs text-zinc-400 truncate mt-0.5">«فكرة مونتاج سريعة بالهاتف...»</p>
+          </div>
+          <div class="w-10 h-12 rounded-lg bg-gradient-to-b from-purple-600 to-pink-600 shrink-0"></div>
+        </div>
+        <div class="flex items-center gap-3 p-3 rounded-2xl bg-zinc-900/80 border border-white/5">
+          <div class="w-11 h-11 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-600 flex items-center justify-center font-bold text-sm shrink-0">ع</div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm"><span class="font-bold">عمر المبرمج</span> بدأ بمتابعتك <span class="text-zinc-400 text-xs">• منذ 22 د</span></p>
+            <p class="text-xs text-zinc-400 mt-0.5">يمكنك الآن تبادل الرسائل</p>
+          </div>
+          <button class="px-3.5 py-1.5 rounded-lg bg-[#fe2c55] text-xs font-bold shrink-0">متابعة</button>
+        </div>
+        <div class="flex items-center gap-3 p-3 rounded-2xl bg-zinc-900/80 border border-white/5">
+          <div class="w-11 h-11 rounded-full bg-gradient-to-tr from-emerald-400 to-teal-600 flex items-center justify-center font-bold text-sm shrink-0">ر</div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm"><span class="font-bold">رحال عربي</span> علّق على مقطعك <span class="text-zinc-400 text-xs">• منذ ساعة</span></p>
+            <p class="text-xs text-zinc-300 mt-0.5">«التصوير والإضاءة خرافية! 🔥»</p>
+          </div>
+          <div class="w-10 h-12 rounded-lg bg-gradient-to-b from-emerald-500 to-cyan-700 shrink-0"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= صفحة الملف الشخصي ================= -->
+    <section id="view-profile" class="hidden w-full h-full bg-zinc-950 overflow-y-auto no-scrollbar pt-6 pb-24 px-4">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="w-24 h-24 rounded-full p-1 bg-gradient-to-tr from-[#25f4ee] via-purple-500 to-[#fe2c55] mb-3">
+          <div class="w-full h-full rounded-full bg-zinc-900 flex items-center justify-center text-3xl font-extrabold">أنت</div>
+        </div>
+        <h2 class="text-lg font-extrabold">@my_arabic_tiktok</h2>
+        <p class="text-xs text-zinc-400 mt-1">مبدع محتوى رقمي • هنا تظهر مقاطعك المعجب بها والمحفوظة</p>
+
+        <div class="flex items-center gap-7 mt-5">
+          <div>
+            <p id="stat-following" class="font-extrabold text-base">0</p>
+            <p class="text-xs text-zinc-400">يتابع</p>
+          </div>
+          <div>
+            <p class="font-extrabold text-base">12.4K</p>
+            <p class="text-xs text-zinc-400">متابعون</p>
+          </div>
+          <div>
+            <p id="stat-likes" class="font-extrabold text-base">0</p>
+            <p class="text-xs text-zinc-400">إعجاباتك</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- تبويبات الملف الشخصي -->
+      <div class="flex border-b border-white/10 mb-4">
+        <button id="ptab-mine" onclick="switchProfileTab('mine')" class="flex-1 pb-3 text-sm font-bold border-b-2 border-white text-white transition">منشوراتي 🎬</button>
+        <button id="ptab-liked" onclick="switchProfileTab('liked')" class="flex-1 pb-3 text-sm font-bold border-b-2 border-transparent text-zinc-400 transition">المعجب بها ❤️</button>
+        <button id="ptab-saved" onclick="switchProfileTab('saved')" class="flex-1 pb-3 text-sm font-bold border-b-2 border-transparent text-zinc-400 transition">المحفوظة 🔖</button>
+      </div>
+
+      <div id="profile-grid" class="grid grid-cols-3 gap-2"></div>
+    </section>
+
+    <!-- ================= نافذة التعليقات السفلية (Bottom Sheet) ================= -->
+      <form onsubmit="handleCreateVideo(event)" class="space-y-3.5 max-h-[75dvh] overflow-y-auto no-scrollbar pb-2">
+        <!-- اسم الناشر -->
+        <div>
+          <label class="block text-xs font-bold text-zinc-300 mb-1.5">اسم الناشر</label>
+          <input id="upload-author" type="text" placeholder="مثال: أحمد التقني" class="w-full bg-zinc-800 text-white text-sm rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#25f4ee]" required />
+        </div>
+
+        <!-- اختيار ملف فيديو حقيقي من الجهاز -->
+        <div>
+          <label class="block text-xs font-bold text-zinc-300 mb-1.5">رفع ملف فيديو (حد أقصى 45MB)</label>
+          <input id="upload-file-input" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" class="block w-full text-xs text-zinc-400 file:ml-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-zinc-800 file:text-white hover:file:bg-zinc-700 cursor-pointer" />
+          <p id="upload-file-info" class="text-[11px] text-zinc-500 mt-1">أو الصق رابط فيديو مباشر (MP4 / WebM) بالأسفل.</p>
+        </div>
+
+        <!-- رابط فيديو مباشر -->
+        <div>
+          <label class="block text-xs font-bold text-zinc-300 mb-1.5">رابط فيديو مباشر (اختياري)</label>
+          <input id="upload-url-input" type="url" placeholder="https://example.com/video.mp4" class="w-full bg-zinc-800 text-white text-sm rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#25f4ee]" />
+        </div>
+
+        <!-- وصف المقطع -->
+        <div>
+          <label class="block text-xs font-bold text-zinc-300 mb-1.5">العنوان / الوصف والوسوم</label>
+          <textarea id="upload-caption" rows="2" placeholder="اكتب وصفاً جذاباً مع #هاشتاق..." class="w-full bg-zinc-800 text-white text-sm rounded-2xl p-3 focus:outline-none focus:ring-2 focus:ring-[#fe2c55]" required></textarea>
+        </div>
+
+        <!-- اسم الصوت -->
+        <div>
+          <label class="block text-xs font-bold text-zinc-300 mb-1.5">اسم الصوت أو الموسيقى</label>
+          <input id="upload-sound" type="text" placeholder="الصوت الأصلي - SpinCast" class="w-full bg-zinc-800 text-white text-sm rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#fe2c55]" />
+        </div>
+
+        <!-- شريط تقدم الرفع -->
+        <div id="upload-progress-wrap" class="hidden space-y-1">
+          <div class="flex justify-between text-[11px] text-zinc-300">
+            <span id="upload-progress-label">جاري الرفع...</span>
+            <span id="upload-progress-pct">0%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
+            <div id="upload-progress-bar" class="h-full bg-gradient-to-r from-[#25f4ee] to-[#fe2c55] w-0 transition-all duration-200"></div>
+          </div>
+        </div>
+
+        <button id="upload-submit-btn" type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-l from-[#fe2c55] to-pink-600 font-extrabold text-sm shadow-lg hover:opacity-95 transition">
+          نشر إلى الجميع الآن
+        </button>
+      </form>
+    </div>
+
+    <!-- ================= نافذة إعداد مفاتيح Firebase ================= -->
+    <div id="config-backdrop" class="hidden absolute inset-0 bg-black/75 backdrop-blur-sm z-40" onclick="closeConfigModal()"></div>
+    <div id="config-modal" class="bottom-sheet absolute bottom-0 left-0 right-0 bg-zinc-900 rounded-t-3xl z-50 p-5 border-t border-white/10 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-extrabold">ربط SpinCast بـ Firebase</h3>
+        <button onclick="closeConfigModal()" class="p-1.5 rounded-full hover:bg-zinc-800 text-zinc-300">✕</button>
+      </div>
+      <p class="text-xs text-zinc-400 mb-3 leading-relaxed">
+        الصق كائن <code class="text-cyan-300">firebaseConfig</code> من لوحة تحكم مشروعك لحفظ الفيديوهات والتعليقات وعرضها لجميع المستخدمين لحظياً.
+      </p>
+      <textarea id="firebase-config-input" rows="6" dir="ltr" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","appId":"..."}' class="w-full bg-zinc-950 text-emerald-300 text-xs font-mono rounded-2xl p-3 border border-white/10 focus:outline-none focus:ring-2 focus:ring-[#25f4ee]"></textarea>
+      <div class="flex gap-2 mt-3">
+        <button onclick="saveFirebaseConfig()" class="flex-1 py-2.5 rounded-xl bg-[#fe2c55] font-bold text-sm hover:opacity-95 transition">حفظ والاتصال</button>
+        <button onclick="clearFirebaseConfig()" class="px-4 py-2.5 rounded-xl bg-zinc-800 text-zinc-300 font-bold text-sm hover:bg-zinc-700 transition">وضع تجريبي</button>
+      </div>
+    </div>
+
+    <!-- ================= إشعار Toast ================= -->
+  <script type="module">
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc,
+      onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      getStorage, ref, uploadBytesResumable, getDownloadURL
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+    const CONFIG_STORAGE_KEY = 'spincast_firebase_config_v1';
+    const USER_INTERACTIONS_KEY = 'spincast_user_state_v1';
+    const MAX_VIDEO_BYTES = 45 * 1024 * 1024; // 45MB
+
+    // المقاطع التجريبية الاحتياطية عند عدم ضبط Firebase بعد
+    const DEMO_VIDEOS = [
+      {
+        id: 'demo_1',
+        authorName: 'عمر المبرمج',
+        username: 'omar.dev',
+        avatarText: 'ع',
+        avatarGradient: 'from-cyan-400 to-blue-600',
+        caption: 'مرحباً بك في SpinCast! ارفع مقطعك ليظهر للجميع لحظياً ⚡ #برمجة #SpinCast #تقنية',
+        sound: 'الصوت الأصلي - SpinCast Beats 🎵',
+        bgGradient: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #312e81 100%)',
+        orb1: 'rgba(37, 244, 238, 0.35)',
+        orb2: 'rgba(254, 44, 85, 0.32)',
+        emoji: '💻',
+        badge: 'مقطع تجريبي',
+        likes: 142,
+        bookmarks: 18,
+        shares: 6,
+        videoUrl: null,
+        ownerUid: 'demo',
+        isDemo: true,
+        comments: [
+          { user: 'سارة', text: 'واجهة SpinCast رهيبة وسريعة! 🔥', time: 'منذ 10 د' }
+        ]
+      },
+      {
+        id: 'demo_2',
+        authorName: 'رحال عربي',
+        username: 'rahal.arab',
+        avatarText: 'ر',
+        avatarGradient: 'from-emerald-400 to-teal-700',
+        caption: 'أجواء الغروب الساحرة في جبال الألب... هدوء لا يُوصف 🏔️ #سفر #طبيعة #تصوير',
+        sound: 'موسيقى هادئة - Horizon Ambient',
+        bgGradient: 'linear-gradient(135deg, #064e3b 0%, #0f766e 50%, #134e4a 100%)',
+        orb1: 'rgba(52, 211, 153, 0.4)',
+        orb2: 'rgba(251, 191, 36, 0.25)',
+        emoji: '🏔️',
+        badge: 'مقطع تجريبي',
+        likes: 289,
+        bookmarks: 43,
+        shares: 12,
+        videoUrl: null,
+        ownerUid: 'demo',
+        isDemo: true,
+        comments: []
+      }
+    ];
+
+    let videos = [...DEMO_VIDEOS];
+    let currentFeedTab = 'foryou';
+    let currentProfileTab = 'mine';
+    let activeCommentVideoId = null;
+    let isMuted = false;
+    let lastTapTime = 0;
+
+    let cloudEnabled = false;
+    let db = null;
+    let storage = null;
+    let currentUid = 'guest_' + Math.random().toString(36).slice(2, 8);
+    let unsubscribeVideos = null;
+    let unsubscribeComments = null;
+
+    // حالة التفاعلات المحلية للمستخدم الحالي (إعجاب، حفظ، متابعة، منشوراتي)
+    let userState = loadUserState();
+
+    function loadUserState() {
+      try {
+        const raw = localStorage.getItem(USER_INTERACTIONS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+          likedIds: Array.isArray(parsed.likedIds) ? parsed.likedIds : [],
+          savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : [],
+          followedAuthors: Array.isArray(parsed.followedAuthors) ? parsed.followedAuthors : [],
+          myVideoIds: Array.isArray(parsed.myVideoIds) ? parsed.myVideoIds : []
+        };
+      } catch {
+        return { likedIds: [], savedIds: [], followedAuthors: [], myVideoIds: [] };
+      }
+    }
+
+    function saveUserState() {
+      try {
+        localStorage.setItem(USER_INTERACTIONS_KEY, JSON.stringify(userState));
+      } catch {}
+    }
+
+    function getStoredFirebaseConfig() {
+      if (typeof window.__FIREBASE_CONFIG__ === 'object' && window.__FIREBASE_CONFIG__?.apiKey) {
+        return window.__FIREBASE_CONFIG__;
+      }
+      try {
+        const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && parsed.apiKey && parsed.projectId ? parsed : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function setCloudStatus(connected, message) {
+      const banner = document.getElementById('cloud-status-banner');
+      const text = document.getElementById('cloud-status-text');
+      const dot = document.getElementById('cloud-dot');
+      if (connected) {
+        banner.classList.add('hidden');
+        dot.className = 'block w-2.5 h-2.5 rounded-full bg-emerald-400';
+      } else {
+        text.textContent = message || 'وضع تجريبي محلي: أضف مفاتيح Firebase لمشاركة الفيديوهات للجميع.';
+        banner.classList.remove('hidden');
+        dot.className = 'block w-2.5 h-2.5 rounded-full bg-amber-400';
+      }
+    }
+
+    async function initFirebaseCloud() {
+      if (unsubscribeVideos) {
+        unsubscribeVideos();
+        unsubscribeVideos = null;
+      }
+
+      const config = getStoredFirebaseConfig();
+      if (!config) {
+        cloudEnabled = false;
+        videos = [...DEMO_VIDEOS];
+        setCloudStatus(false);
+        renderFeed();
+        updateProfileStats();
+        return;
+      }
+
+      try {
+        const app = getApps().length ? getApps()[0] : initializeApp(config);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+        storage = getStorage(app);
+
+        const customToken = typeof window.__INITIAL_AUTH_TOKEN__ === 'string' ? window.__INITIAL_AUTH_TOKEN__ : '';
+        if (customToken) {
+          await signInWithCustomToken(auth, customToken);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, (user) => {
+          if (user) currentUid = user.uid;
+        });
+
+        cloudEnabled = true;
+        setCloudStatus(true);
+        subscribeToPublicVideos();
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        cloudEnabled = false;
+        videos = [...DEMO_VIDEOS];
+        setCloudStatus(false, 'تعذر الاتصال بـ Firebase: تحقق من المفاتيح أو قواعد الأمان.');
+        renderFeed();
+        showToast('تعذر الاتصال بقاعدة البيانات، تم تفعيل الوضع التجريبي.');
+      }
+    }
+
+    function subscribeToPublicVideos() {
+      if (!db) return;
+      const q = query(collection(db, 'spincast_videos'), orderBy('createdAt', 'desc'));
+      unsubscribeVideos = onSnapshot(q, (snapshot) => {
+        const cloudVideos = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const authorName = d.authorName || 'مستخدم SpinCast';
+          return {
+            id: docSnap.id,
+            authorName,
+            username: d.username || authorName.toLowerCase().replace(/\s+/g, '.'),
+            avatarText: authorName.trim().charAt(0) || 'S',
+            avatarGradient: d.avatarGradient || 'from-[#25f4ee] to-[#fe2c55]',
+            caption: d.caption || '',
+            sound: d.sound || 'الصوت الأصلي - SpinCast',
+            bgGradient: d.bgGradient || 'linear-gradient(135deg, #18181b 0%, #312e81 55%, #831843 100%)',
+            orb1: 'rgba(37, 244, 238, 0.35)',
+            orb2: 'rgba(254, 44, 85, 0.35)',
+            emoji: '🎬',
+            badge: 'منشور عام',
+            likes: Number(d.likes || 0),
+            bookmarks: Number(d.bookmarks || 0),
+            shares: Number(d.shares || 0),
+            commentsCount: Number(d.commentsCount || 0),
+            videoUrl: d.videoUrl || null,
+            ownerUid: d.ownerUid || '',
+            isDemo: false,
+            comments: []
+          };
+        });
+
+        videos = cloudVideos.length ? cloudVideos : [...DEMO_VIDEOS];
+        renderFeed();
+        updateProfileStats();
+        if (!document.getElementById('view-discover').classList.contains('hidden')) renderDiscoverGrid();
+        if (!document.getElementById('view-profile').classList.contains('hidden')) renderProfileGrid();
+      }, (err) => {
+        console.error('Snapshot error:', err);
+        showToast('حدث خطأ أثناء مزامنة الفيديوهات من السحابة.');
+      });
+    }
+
+    function formatCount(num) {
+      const n = Number(num || 0);
+      if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+      return n.toString();
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast-anim bg-zinc-900/95 text-white text-xs font-bold px-4 py-2.5 rounded-full border border-white/15 shadow-2xl whitespace-nowrap';
+      el.textContent = message;
+      container.innerHTML = '';
+      container.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 2500);
+    }
+
+    function isVideoLiked(v) { return userState.likedIds.includes(v.id); }
+    function isVideoSaved(v) { return userState.savedIds.includes(v.id); }
+    function isAuthorFollowed(v) { return userState.followedAuthors.includes(v.username); }
+
+    function renderFeed() {
+      const feed = document.getElementById('video-feed');
+      const emptyState = document.getElementById('empty-feed-state');
+      const queryText = document.getElementById('search-input').value.trim().toLowerCase();
+
+      const filtered = videos.filter(v => {
+        if (currentFeedTab === 'following' && !isAuthorFollowed(v)) return false;
+        if (queryText) {
+          const text = `${v.username} ${v.authorName} ${v.caption} ${v.sound}`.toLowerCase();
+          return text.includes(queryText);
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        feed.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      feed.innerHTML = filtered.map(video => {
+        const liked = isVideoLiked(video);
+        const saved = isVideoSaved(video);
+        const followed = isAuthorFollowed(video);
+        const commentsTotal = cloudEnabled && !video.isDemo ? (video.commentsCount ?? video.comments.length) : video.comments.length;
+        const formattedCaption = video.caption.replace(/(#[\u0600-\u06FFa-zA-Z0-9_]+)/g, '<span class="font-bold text-white">$1</span>');
+
+        const mediaLayer = video.videoUrl
+          ? `<video src="${video.videoUrl}" class="w-full h-full object-cover" loop playsinline autoplay controlslist="nodownload" ${isMuted ? 'muted' : ''}></video>`
+          : `
+            <div class="w-full h-full animated-bg relative flex flex-col items-center justify-center" style="background-image: ${video.bgGradient};">
+              <div class="floating-orb absolute top-1/4 right-10 w-52 h-52 rounded-full blur-3xl" style="background: ${video.orb1};"></div>
+              <div class="floating-orb absolute bottom-1/4 left-6 w-60 h-60 rounded-full blur-3xl" style="background: ${video.orb2}; animation-delay: -3s;"></div>
+              <div class="relative z-10 text-center px-6">
+                <span class="inline-block px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-[11px] font-bold mb-4 border border-white/15">${video.badge}</span>
+                <div class="text-7xl mb-4 drop-shadow-2xl select-none">${video.emoji}</div>
+                <p class="text-white/80 text-xs font-medium">انقر للتشغيل/الإيقاف • انقر مرتين للإعجاب</p>
+              </div>
+            </div>
+          `;
+
+        return `
+          <article class="video-slide" data-id="${video.id}" onclick="handleSlideTap(event, '${video.id}')">
+            ${mediaLayer}
+            <div class="video-gradient-overlay absolute inset-0 pointer-events-none"></div>
+
+            <div id="pause-icon-${video.id}" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+              <div class="w-20 h-20 rounded-full bg-black/45 backdrop-blur-sm flex items-center justify-center">
+                <svg class="w-10 h-10 text-white ml-1" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </div>
+            </div>
+
+            <aside class="absolute left-3 bottom-24 z-30 flex flex-col items-center gap-4" onclick="event.stopPropagation()">
+              <div class="relative mb-2">
+                <div class="w-12 h-12 rounded-full bg-gradient-to-tr ${video.avatarGradient} border-2 border-white flex items-center justify-center font-extrabold text-lg shadow-lg">
+                  ${video.avatarText}
+                </div>
+                <button onclick="toggleFollow('${video.id}')" title="متابعة" class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full flex items-center justify-center text-white shadow-md transition ${followed ? 'bg-emerald-500' : 'bg-[#fe2c55]'}">
+                  ${followed
+                    ? '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>'
+                    : '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>'
+                  }
+                </button>
+              </div>
+
+              <button onclick="toggleLike('${video.id}')" class="flex flex-col items-center gap-1">
+                <svg id="heart-${video.id}" class="w-8 h-8 drop-shadow-md transition ${liked ? 'text-[#fe2c55]' : 'text-white'}" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                </svg>
+                <span class="text-xs font-bold drop-shadow">${formatCount(video.likes)}</span>
+              </button>
+
+              <button onclick="openComments('${video.id}')" class="flex flex-col items-center gap-1">
+                <svg class="w-8 h-8 text-white drop-shadow-md" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+                </svg>
+                <span class="text-xs font-bold drop-shadow">${formatCount(commentsTotal)}</span>
+              </button>
+
+              <button onclick="toggleSave('${video.id}')" class="flex flex-col items-center gap-1">
+                <svg class="w-7 h-7 drop-shadow-md transition ${saved ? 'text-amber-400' : 'text-white'}" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z" />
+                </svg>
+                <span class="text-xs font-bold drop-shadow">${formatCount(video.bookmarks)}</span>
+              </button>
+
+              <button onclick="shareVideo('${video.id}')" class="flex flex-col items-center gap-1">
+                <svg class="w-7 h-7 text-white drop-shadow-md" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z" />
+                </svg>
+                <span class="text-xs font-bold drop-shadow">${formatCount(video.shares)}</span>
+              </button>
+
+              <div class="music-disc mt-1 w-11 h-11 rounded-full bg-zinc-900 border-[7px] border-zinc-800 flex items-center justify-center shadow-xl">
+                <div class="w-4 h-4 rounded-full bg-gradient-to-tr ${video.avatarGradient}"></div>
+              </div>
+            </aside>
+
+            <div class="absolute right-4 left-20 bottom-20 z-20 pointer-events-none">
+              <div class="flex items-center gap-2 mb-1">
+                <h3 class="font-extrabold text-[15px] drop-shadow">${video.authorName}</h3>
+                <span class="text-[11px] text-white/70">@${video.username}</span>
+              </div>
+              <p class="text-[13.5px] leading-relaxed text-white/95 mb-2.5 drop-shadow">${formattedCaption}</p>
+              <div class="flex items-center gap-2 text-xs text-white/95">
+                <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+                </svg>
+                <div class="marquee-wrap">
+                  <span class="marquee-text font-medium">${video.sound}</span>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function handleSlideTap(event, videoId) {
+      const now = Date.now();
+      const slide = event.currentTarget;
+
+      if (now - lastTapTime < 260) {
+        const rect = slide.getBoundingClientRect();
+        spawnHeartBurst(slide, event.clientX - rect.left, event.clientY - rect.top);
+        const v = videos.find(item => item.id === videoId);
+        if (v && !isVideoLiked(v)) toggleLike(videoId);
+      } else {
+        const isPaused = slide.classList.toggle('paused');
+        const pauseIcon = document.getElementById(`pause-icon-${videoId}`);
+        const videoEl = slide.querySelector('video');
+        if (pauseIcon) pauseIcon.classList.toggle('hidden', !isPaused);
+        if (videoEl) {
+          if (isPaused) videoEl.pause();
+          else videoEl.play().catch(() => {});
+        }
+      }
+      lastTapTime = now;
+    }
+
+    function spawnHeartBurst(container, x, y) {
+      const heart = document.createElement('div');
+      heart.className = 'double-tap-heart';
+      heart.style.left = `${x}px`;
+      heart.style.top = `${y}px`;
+      heart.style.setProperty('--rot', (Math.random() * 34 - 17).toFixed(0) + 'deg');
+      heart.innerHTML = `<svg class="w-24 h-24 text-[#fe2c55]" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg>`;
+      container.appendChild(heart);
+      setTimeout(() => heart.remove(), 880);
+    }
+
+    async function toggleLike(id) {
+      const v = videos.find(x => x.id === id);
+      if (!v) return;
+      const alreadyLiked = isVideoLiked(v);
+      const delta = alreadyLiked ? -1 : 1;
+
+      if (alreadyLiked) userState.likedIds = userState.likedIds.filter(x => x !== id);
+      else userState.likedIds.push(id);
+      saveUserState();
+
+      v.likes = Math.max(0, (v.likes || 0) + delta);
+      renderFeed();
+      updateProfileStats();
+
+      if (cloudEnabled && db && !v.isDemo) {
+        try {
+          await updateDoc(doc(db, 'spincast_videos', id), { likes: increment(delta) });
+        } catch (err) {
+          console.error(err);
+          showToast('تعذر تحديث الإعجاب في السحابة.');
+        }
+      }
+    }
+
+    async function toggleSave(id) {
+      const v = videos.find(x => x.id === id);
+      if (!v) return;
+      const alreadySaved = isVideoSaved(v);
+      const delta = alreadySaved ? -1 : 1;
+
+      if (alreadySaved) userState.savedIds = userState.savedIds.filter(x => x !== id);
+      else userState.savedIds.push(id);
+      saveUserState();
+
+      v.bookmarks = Math.max(0, (v.bookmarks || 0) + delta);
+      renderFeed();
+      showToast(alreadySaved ? 'تمت الإزالة من المفضلة' : 'تم الحفظ في المفضلة 🔖');
+
+      if (cloudEnabled && db && !v.isDemo) {
+        try {
+          await updateDoc(doc(db, 'spincast_videos', id), { bookmarks: increment(delta) });
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    }
+
+    function toggleFollow(id) {
+      const v = videos.find(x => x.id === id);
+      if (!v) return;
+      const already = isAuthorFollowed(v);
+      if (already) userState.followedAuthors = userState.followedAuthors.filter(u => u !== v.username);
+      else userState.followedAuthors.push(v.username);
+      saveUserState();
+      renderFeed();
+      updateProfileStats();
+      showToast(already ? `تم إلغاء متابعة @${v.username}` : `تتابع الآن @${v.username} ✓`);
+    }
+
+    async function shareVideo(id) {
+      const v = videos.find(x => x.id === id);
+      if (!v) return;
+      v.shares = (v.shares || 0) + 1;
+      const shareUrl = v.videoUrl || window.location.href;
+
+      const tempInput = document.createElement('input');
+      tempInput.value = shareUrl;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(tempInput);
+
+      renderFeed();
+      showToast('تم نسخ رابط المقطع! 🔗');
+
+      if (cloudEnabled && db && !v.isDemo) {
+        try {
+          await updateDoc(doc(db, 'spincast_videos', id), { shares: increment(1) });
+        } catch {}
+      }
+    }
+
+    /* ================= التعليقات الحقيقية المشتركة ================= */
+    function openComments(id) {
+      activeCommentVideoId = id;
+      const v = videos.find(x => x.id === id);
+      if (!v) return;
+
+      if (unsubscribeComments) {
+        unsubscribeComments();
+        unsubscribeComments = null;
+      }
+
+      document.getElementById('comments-backdrop').classList.remove('hidden');
+      document.getElementById('comments-sheet').classList.add('open');
+
+      if (cloudEnabled && db && !v.isDemo) {
+        const q = query(collection(db, 'spincast_videos', id, 'comments'), orderBy('createdAt', 'desc'));
+        unsubscribeComments = onSnapshot(q, (snap) => {
+          const items = snap.docs.map(d => ({
+            user: d.data().user || 'مستخدم',
+            text: d.data().text || '',
+            time: 'مباشر'
+          }));
+          renderCommentsList(items);
+        }, () => renderCommentsList(v.comments));
+      } else {
+        renderCommentsList(v.comments);
+      }
+    }
+
+    function renderCommentsList(comments) {
+      document.getElementById('comments-header-count').textContent = `${comments.length} تعليقات`;
+      const list = document.getElementById('comments-list');
+      list.innerHTML = comments.length
+        ? comments.map(c => `
+            <div class="flex items-start gap-3">
+              <div class="w-9 h-9 rounded-full bg-zinc-800 flex items-center justify-center text-xs font-bold shrink-0">${(c.user || 'م').charAt(0)}</div>
+              <div class="flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold text-zinc-300">${c.user}</span>
+                  <span class="text-[11px] text-zinc-500">${c.time}</span>
+                </div>
+                <p class="text-sm text-white mt-0.5 leading-snug">${c.text}</p>
+              </div>
+            </div>
+          `).join('')
+        : '<p class="text-center text-xs text-zinc-500 py-8">كن أول من يعلق على هذا المقطع ✨</p>';
+    }
+
+    function closeComments() {
+      if (unsubscribeComments) {
+        unsubscribeComments();
+        unsubscribeComments = null;
+      }
+      document.getElementById('comments-backdrop').classList.add('hidden');
+      document.getElementById('comments-sheet').classList.remove('open');
+      activeCommentVideoId = null;
+    }
+
+    async function submitComment(e) {
+      e.preventDefault();
+      if (!activeCommentVideoId) return;
+      const input = document.getElementById('new-comment-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const v = videos.find(x => x.id === activeCommentVideoId);
+      if (!v) return;
+      input.value = '';
+
+      if (cloudEnabled && db && !v.isDemo) {
+        try {
+          await addDoc(collection(db, 'spincast_videos', v.id, 'comments'), {
+            user: 'مستخدم SpinCast',
+            text,
+            uid: currentUid,
+            createdAt: serverTimestamp()
+          });
+          await updateDoc(doc(db, 'spincast_videos', v.id), { commentsCount: increment(1) });
+          showToast('تم نشر تعليقك للجميع 💬');
+        } catch (err) {
+          console.error(err);
+          showToast('تعذر إرسال التعليق، تحقق من صلاحيات القاعدة.');
+        }
+      } else {
+        v.comments.unshift({ user: 'أنت', text, time: 'الآن' });
+        renderCommentsList(v.comments);
+        renderFeed();
+      }
+    }
+
+    /* ================= نشر فيديو جديد وحفظه للجميع ================= */
+    function openUploadModal() {
+      document.getElementById('upload-backdrop').classList.remove('hidden');
+      document.getElementById('upload-modal').classList.add('open');
+    }
+
+    function closeUploadModal() {
+      document.getElementById('upload-backdrop').classList.add('hidden');
+      document.getElementById('upload-modal').classList.remove('open');
+    }
+
+    async function handleCreateVideo(e) {
+      e.preventDefault();
+      const authorName = document.getElementById('upload-author').value.trim() || 'مستخدم SpinCast';
+      const caption = document.getElementById('upload-caption').value.trim();
+      const sound = document.getElementById('upload-sound').value.trim() || 'الصوت الأصلي - SpinCast 🎵';
+      const directUrl = document.getElementById('upload-url-input').value.trim();
+      const fileInput = document.getElementById('upload-file-input');
+      const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+
+      if (file && file.size > MAX_VIDEO_BYTES) {
+        showToast('حجم الفيديو أكبر من 45MB، اختر ملفاً أصغر أو رابطاً مباشراً.');
+        return;
+      }
+
+      const submitBtn = document.getElementById('upload-submit-btn');
+      const progWrap = document.getElementById('upload-progress-wrap');
+      const progBar = document.getElementById('upload-progress-bar');
+      const progPct = document.getElementById('upload-progress-pct');
+      const progLabel = document.getElementById('upload-progress-label');
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'جاري النشر...';
+
+      let finalVideoUrl = directUrl || null;
+
+      try {
+        if (cloudEnabled && storage && db) {
+          if (file) {
+            progWrap.classList.remove('hidden');
+            const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+            const storageRef = ref(storage, `spincast_videos/${currentUid}/${safeName}`);
+            finalVideoUrl = await new Promise((resolve, reject) => {
+              const task = uploadBytesResumable(storageRef, file);
+              task.on('state_changed', (snap) => {
+                const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+                progBar.style.width = `${pct}%`;
+                progPct.textContent = `${pct}%`;
+                progLabel.textContent = 'جاري رفع ملف الفيديو...';
+              }, reject, async () => {
+                const url = await getDownloadURL(task.snapshot.ref);
+                resolve(url);
+              });
+            });
+          }
+
+          progLabel.textContent = 'جاري حفظ البيانات في قاعدة البيانات...';
+          const docRef = await addDoc(collection(db, 'spincast_videos'), {
+            authorName,
+            username: authorName.toLowerCase().replace(/\s+/g, '.'),
+            avatarGradient: 'from-[#25f4ee] to-[#fe2c55]',
+            caption,
+            sound,
+            videoUrl: finalVideoUrl,
+            ownerUid: currentUid,
+            likes: 0,
+            bookmarks: 0,
+            shares: 0,
+            commentsCount: 0,
+            createdAt: serverTimestamp()
+          });
+
+          userState.myVideoIds.push(docRef.id);
+          saveUserState();
+          showToast('تم نشر الفيديو وحفظه للجميع على SpinCast! 🎉');
+        } else {
+          // وضع تجريبي محلي إذا لم يُضبط Firebase بعد
+          const localId = 'local_' + Date.now();
+          const localUrl = file ? URL.createObjectURL(file) : finalVideoUrl;
+          videos.unshift({
+            id: localId,
+            authorName,
+            username: authorName.toLowerCase().replace(/\s+/g, '.'),
+            avatarText: authorName.charAt(0) || 'S',
+            avatarGradient: 'from-[#25f4ee] to-[#fe2c55]',
+            caption,
+            sound,
+            bgGradient: 'linear-gradient(135deg, #1e1b4b 0%, #831843 55%, #0f172a 100%)',
+            orb1: 'rgba(37, 244, 238, 0.38)',
+            orb2: 'rgba(254, 44, 85, 0.42)',
+            emoji: '🚀',
+            badge: 'محلي (أضف Firebase للجميع)',
+            likes: 1,
+            bookmarks: 0,
+            shares: 0,
+            commentsCount: 0,
+            videoUrl: localUrl,
+            ownerUid: currentUid,
+            isDemo: true,
+            comments: []
+          });
+          userState.myVideoIds.push(localId);
+          userState.likedIds.push(localId);
+          saveUserState();
+          showToast('تمت الإضافة محلياً؛ اربط Firebase ليراه الجميع.');
+        }
+
+        e.target.reset();
+        closeUploadModal();
+        switchFeedTab('foryou');
+        switchView('home');
+        document.getElementById('video-feed').scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        console.error('Upload failed:', err);
+        showToast('فشل نشر الفيديو: تأكد من الرابط أو إعدادات التخزين.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'نشر إلى الجميع الآن';
+        progWrap.classList.add('hidden');
+        progBar.style.width = '0%';
+      }
+    }
+
+    /* ================= إعدادات Firebase ================= */
+    function openConfigModal() {
+      const existing = localStorage.getItem(CONFIG_STORAGE_KEY) || '';
+      document.getElementById('firebase-config-input').value = existing;
+      document.getElementById('config-backdrop').classList.remove('hidden');
+      document.getElementById('config-modal').classList.add('open');
+    }
+
+    function closeConfigModal() {
+      document.getElementById('config-backdrop').classList.add('hidden');
+      document.getElementById('config-modal').classList.remove('open');
+    }
+
+    async function saveFirebaseConfig() {
+      const raw = document.getElementById('firebase-config-input').value.trim();
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed.apiKey || !parsed.projectId) {
+          showToast('يرجى إدخال apiKey و projectId بشكل صحيح.');
+          return;
+        }
+        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(parsed));
+        closeConfigModal();
+        showToast('جاري الاتصال بـ Firebase...');
+        await initFirebaseCloud();
+      } catch {
+        showToast('صيغة JSON غير صحيحة.');
+      }
+    }
+
+    async function clearFirebaseConfig() {
+      localStorage.removeItem(CONFIG_STORAGE_KEY);
+      closeConfigModal();
+      await initFirebaseCloud();
+      showToast('تمت العودة للوضع التجريبي المحلي.');
+    }
+
+    /* ================= التنقل والملف الشخصي ================= */
+    function switchFeedTab(tab) {
+      currentFeedTab = tab;
+      document.getElementById('indicator-following').classList.toggle('hidden', tab !== 'following');
+      document.getElementById('indicator-foryou').classList.toggle('hidden', tab !== 'foryou');
+      document.getElementById('tab-following').className = `relative pb-1 transition ${tab === 'following' ? 'text-white' : 'text-white/65 hover:text-white'}`;
+      document.getElementById('tab-foryou').className = `relative pb-1 transition ${tab === 'foryou' ? 'text-white' : 'text-white/65 hover:text-white'}`;
+      renderFeed();
+    }
+
+    function toggleSearchBar() {
+      const bar = document.getElementById('search-bar');
+      bar.classList.toggle('hidden');
+      if (!bar.classList.contains('hidden')) document.getElementById('search-input').focus();
+    }
+
+    function clearSearch() {
+      document.getElementById('search-input').value = '';
+      renderFeed();
+    }
+
+    function resetFilters() {
+      document.getElementById('search-input').value = '';
+      switchFeedTab('foryou');
+    }
+
+    function quickSearch(tag) {
+      switchView('home');
+      document.getElementById('search-bar').classList.remove('hidden');
+      document.getElementById('search-input').value = tag;
+      renderFeed();
+    }
+
+    function switchView(viewName) {
+      ['home', 'discover', 'inbox', 'profile'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+      });
+      document.getElementById('top-bar').classList.toggle('hidden', viewName !== 'home');
+      if (viewName !== 'home') document.getElementById('search-bar').classList.add('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.view === viewName;
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-zinc-400', !active);
+      });
+
+      if (viewName === 'discover') renderDiscoverGrid();
+      if (viewName === 'profile') {
+        updateProfileStats();
+        renderProfileGrid();
+      }
+    }
+
+    function renderDiscoverGrid() {
+      const grid = document.getElementById('discover-grid');
+      grid.innerHTML = videos.map(v => `
+        <div onclick="openVideoFromGrid('${v.id}')" class="aspect-[3/4] rounded-2xl overflow-hidden relative cursor-pointer border border-white/10" style="background-image: ${v.bgGradient};">
+          ${v.videoUrl ? `<video src="${v.videoUrl}" class="w-full h-full object-cover" muted playsinline></video>` : `<div class="absolute inset-0 flex items-center justify-center text-5xl">${v.emoji}</div>`}
+          <div class="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 to-transparent">
+            <p class="text-[11px] font-bold truncate">${v.authorName}</p>
+            <p class="text-[10px] text-zinc-300 mt-0.5">❤️ ${formatCount(v.likes)}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateProfileStats() {
+      document.getElementById('stat-following').textContent = userState.followedAuthors.length;
+      document.getElementById('stat-likes').textContent = userState.likedIds.length;
+    }
+
+    function switchProfileTab(tab) {
+      currentProfileTab = tab;
+      ['mine', 'liked', 'saved'].forEach(t => {
+        const el = document.getElementById(`ptab-${t}`);
+        if (!el) return;
+        el.className = `flex-1 pb-3 text-sm font-bold border-b-2 transition ${t === tab ? 'border-white text-white' : 'border-transparent text-zinc-400'}`;
+      });
+      renderProfileGrid();
+    }
+
+    function renderProfileGrid() {
+      const grid = document.getElementById('profile-grid');
+      const items = videos.filter(v => {
+        if (currentProfileTab === 'mine') return userState.myVideoIds.includes(v.id) || v.ownerUid === currentUid;
+        if (currentProfileTab === 'liked') return isVideoLiked(v);
+        return isVideoSaved(v);
+      });
+
+      if (!items.length) {
+        grid.innerHTML = `<div class="col-span-3 py-12 text-center text-xs text-zinc-500">لا توجد مقاطع في هذه القائمة بعد.</div>`;
+        return;
+      }
+
+      grid.innerHTML = items.map(v => `
+        <div onclick="openVideoFromGrid('${v.id}')" class="aspect-[3/4] rounded-xl overflow-hidden relative cursor-pointer border border-white/10" style="background-image: ${v.bgGradient};">
+          ${v.videoUrl ? `<video src="${v.videoUrl}" class="w-full h-full object-cover" muted playsinline></video>` : `<div class="absolute inset-0 flex items-center justify-center text-3xl">${v.emoji}</div>`}
+          <span class="absolute bottom-1.5 right-1.5 text-[10px] font-bold bg-black/50 px-1.5 py-0.5 rounded-md">▶ ${formatCount(v.likes)}</span>
+        </div>
+      `).join('');
+    }
+
+    function openVideoFromGrid(id) {
+      switchView('home');
+      switchFeedTab('foryou');
+      setTimeout(() => {
+        const slide = document.querySelector(`.video-slide[data-id="${id}"]`);
+        if (slide) slide.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    }
+
+    document.getElementById('mute-toggle-btn').addEventListener('click', () => {
+      isMuted = !isMuted;
+      document.querySelectorAll('video').forEach(vid => { vid.muted = isMuted; });
+      showToast(isMuted ? 'تم كتم الصوت 🔇' : 'تم تفعيل الصوت 🔊');
+    });
+
+    // تعريض الدوال لاستدعائها من سمات onclick في HTML
+    Object.assign(window, {
+      switchFeedTab, toggleSearchBar, clearSearch, resetFilters, quickSearch,
+      switchView, toggleLike, toggleSave, toggleFollow, shareVideo,
+      openComments, closeComments, submitComment, openUploadModal, closeUploadModal,
+      handleCreateVideo, openConfigModal, closeConfigModal, saveFirebaseConfig,
+      clearFirebaseConfig, switchProfileTab, openVideoFromGrid, handleSlideTap
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderFeed();
+      updateProfileStats();
+      initFirebaseCloud();
+    });
+  </script>
+</body>
+</html>
